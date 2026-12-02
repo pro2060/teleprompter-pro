@@ -249,14 +249,31 @@ async function startCam(){
   if(rec)return;
   try{
     if(stream)stream.getTracks().forEach(t=>t.stop());
+    stream=null;
+    if(!navigator.mediaDevices?.getUserMedia)throw new Error('المتصفح لا يوفّر الكاميرا. حدّث Android System WebView أو افتح الرابط في Chrome.');
     const H=+S.res,A=+S.asp;let w,h;if(A<1){w=H;h=Math.round(H/A)}else{w=Math.round(H*A);h=H}
-    const want=(w,h)=>({video:{...(S.dev?{deviceId:{exact:S.dev}}:{facingMode:S.face}),width:{ideal:w},height:{ideal:h},aspectRatio:{ideal:w/h}},audio:{echoCancellation:true,noiseSuppression:true}});
-    stream=await navigator.mediaDevices.getUserMedia(want(w,h));
+    const request=async(withAudio=true,swap=false)=>{
+      const width=swap?h:w,height=swap?w:h;
+      const video={...(S.dev?{deviceId:{ideal:S.dev}}:{facingMode:{ideal:S.face}}),width:{ideal:width},height:{ideal:height}};
+      if(!swap)video.aspectRatio={ideal:width/height};
+      return navigator.mediaDevices.getUserMedia({video,audio:withAudio?{echoCancellation:true,noiseSuppression:true}:false});
+    };
+    let audioUnavailable=false,firstError;
+    try{stream=await request(true)}catch(e){firstError=e}
+    if(!stream&&S.dev){S.dev='';sv('tp2',S);try{stream=await request(true)}catch(e){firstError=e}}
+    if(!stream&&firstError?.name==='OverconstrainedError'){try{stream=await request(true,true)}catch(e){firstError=e}}
+    if(!stream&&firstError?.name==='NotAllowedError'){try{stream=await request(false);audioUnavailable=true}catch(e){firstError=e}}
+    if(!stream)throw firstError||new Error('لم يتمكن المتصفح من تشغيل الكاميرا.');
     let st=stream.getVideoTracks()[0].getSettings();
-    if((st.width>st.height)!==(w>h)){stream.getTracks().forEach(t=>t.stop());stream=await navigator.mediaDevices.getUserMedia(want(h,w));st=stream.getVideoTracks()[0].getSettings()}
+    if((st.width>st.height)!==(w>h)){stream.getTracks().forEach(t=>t.stop());stream=await request(!audioUnavailable,true);st=stream.getVideoTracks()[0].getSettings()}
     RES=st.width+'×'+st.height;$('#info').textContent='الدقة الفعلية: '+RES+(st.frameRate?' @'+Math.round(st.frameRate)+'fps':'')+' • قد يختار الهاتف دقة أقل حسب الكاميرا والإضاءة';lc();
     cam.srcObject=stream;note('');apply();awake();
-  }catch(e){note('مش قادر أفتح الكاميرا. اسمح بالكاميرا والميكروفون، وافتح التطبيق من رابط https.')}
+    if(audioUnavailable)note('الكاميرا اشتغلت، لكن الميكروفون غير متاح؛ اسمح بميكروفون التطبيق لتسجيل الصوت.',7000);
+  }catch(e){
+    const name=e?.name||'CameraError',msg=e?.message||String(e);
+    const advice=name==='NotAllowedError'?'راجع إذن الكاميرا والميكروفون للتطبيق واسمح باستخدامهما أثناء تشغيله.':name==='NotFoundError'?'لم يعثر Android على كاميرا متاحة.':name==='NotReadableError'||name==='TrackStartError'?'الكاميرا مشغولة بتطبيق آخر؛ أغلق تطبيق الكاميرا وحاول مجددًا.':name==='OverconstrainedError'?'الكاميرا لا تدعم الدقة أو الاتجاه المطلوب؛ اختر كاميرا أخرى أو أعد تشغيل التطبيق.':name==='SecurityError'?'افتح التطبيق من عنوان HTTPS.':'حدّث Android System WebView أو جرّب Chrome.';
+    note('تعذر فتح الكاميرا ('+name+'). '+advice+'\n'+msg);
+  }
 }
 $('#flip').onclick=()=>{if(rec)return;S.face=S.face=='user'?'environment':'user';S.dev='';sv('tp2',S);startCam()};
 
