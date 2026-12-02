@@ -279,7 +279,7 @@ async function startCam(){
 $('#flip').onclick=()=>{if(rec)return;S.face=S.face=='user'?'environment':'user';S.dev='';sv('tp2',S);startCam()};
 
 // record
-let rec=null,chunks=[],tI=null,t0=0,blob=null,previewUrl=null,recordCanvas=null,recordFrame=0,recordCancel=()=>{},recordPainter=()=>{},recordingMirror=false;
+let rec=null,chunks=[],tI=null,t0=0,blob=null,previewUrl=null,recordCanvas=null,recordFrame=0,recordCancel=()=>{},recordPainter=()=>{},recordingMirror=false,recordingHasAudio=false;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 function clearRecording(){
   setPlay(false);clearInterval(tI);tI=null;blob=null;chunks=[];lastName='';
@@ -311,7 +311,7 @@ function makeRecordStream(){
     schedule();
   };
   const out=recordCanvas.captureStream(Math.min(30,settings.frameRate||30));
-  stream.getAudioTracks().forEach(t=>out.addTrack(t));
+  stream.getAudioTracks().forEach(t=>out.addTrack(t.clone()));
   return out;
 }
 $('#rec').onclick=async()=>{
@@ -324,7 +324,7 @@ $('#rec').onclick=async()=>{
   const types=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
   const mt=types.find(t=>MediaRecorder.isTypeSupported(t))||'';
   let recordStream;
-  try{recordStream=makeRecordStream();const actual=stream.getVideoTracks()[0].getSettings(),fps=Math.min(30,actual.frameRate||30),bitrate=Math.min(24e6,Math.max(4e6,(actual.width||1280)*(actual.height||720)*fps*.08));rec=new MediaRecorder(recordStream,mt?{mimeType:mt,videoBitsPerSecond:bitrate}:{videoBitsPerSecond:bitrate})}catch(e){rec=null;if(recordStream&&recordStream!==stream)recordStream.getTracks().forEach(t=>t.stop());note('تعذر تجهيز التسجيل. أعد فتح الكاميرا وحاول مرة أخرى.',3500);return}
+  try{recordStream=makeRecordStream();recordingHasAudio=recordStream.getAudioTracks().some(t=>t.readyState==='live');const actual=stream.getVideoTracks()[0].getSettings(),fps=Math.min(30,actual.frameRate||30),bitrate=Math.min(24e6,Math.max(4e6,(actual.width||1280)*(actual.height||720)*fps*.08));rec=new MediaRecorder(recordStream,mt?{mimeType:mt,videoBitsPerSecond:bitrate}:{videoBitsPerSecond:bitrate})}catch(e){rec=null;if(recordStream&&recordStream!==stream)recordStream.getTracks().forEach(t=>t.stop());note('تعذر تجهيز التسجيل. أعد فتح الكاميرا وحاول مرة أخرى.',3500);return}
   recordPainter();chunks=[];
   rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
   rec.onstop=()=>{
@@ -337,10 +337,10 @@ $('#rec').onclick=async()=>{
     if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=URL.createObjectURL(blob);$('#pv').src=previewUrl;
     $('#chips').innerHTML=[mp?'MP4':'WEBM',(blob.size/1048576).toFixed(1)+' MB',fmtT(dur),RES].map(x=>`<span class="chip2">${x}</span>`).join('');
     $('#resultScreen').style.display='flex';
-    const w=mp?'':'\nالصيغة WEBM: الجاليري غالبًا مش بيعرضها. استخدم مشاركة أو افتحها من تطبيق الملفات.';
+    const w=(mp?'':'\nالصيغة WEBM: الجاليري غالبًا مش بيعرضها. استخدم مشاركة أو افتحها من تطبيق الملفات.')+(recordingHasAudio?'':'\n⚠️ لم يُسجل صوت. اسمح للميكروفون في أذونات الهاتف وChrome ثم أعد فتح التطبيق.');
     if(S.auto){$('#fmt').textContent='جارٍ حفظ الفيديو...'+w;save().then(()=>$('#fmt').textContent='✓ اتحفظ تلقائيًا في مجلد Downloads'+w).catch(()=>$('#fmt').textContent='تعذر الحفظ تلقائيًا. اضغط حفظ في الجهاز.'+w)}else $('#fmt').textContent='اضغط حفظ في الجهاز'+w;
   };
-  rec.start(1000);t0=Date.now();
+  rec.start(1000);if(!recordingHasAudio)note('تنبيه: الميكروفون غير متاح؛ سيتم التسجيل بدون صوت. راجع إذن الميكروفون للهاتف وChrome.',8000);t0=Date.now();
   $('#rt').style.display='block';$('#rec').innerHTML=ic('stop');
   tI=setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);$('#tm').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0')},500);
   resetPos();setPlay(true);
