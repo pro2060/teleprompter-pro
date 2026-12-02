@@ -255,7 +255,7 @@ async function startCam(){
     const H=+S.res,A=+S.asp;let w,h;if(A<1){w=H;h=Math.round(H/A)}else{w=Math.round(H*A);h=H}
     const request=async(withAudio=true,swap=false)=>{
       const width=swap?h:w,height=swap?w:h;
-      const video={...(S.dev?{deviceId:{ideal:S.dev}}:{facingMode:{ideal:S.face}}),width:{ideal:width},height:{ideal:height}};
+      const video={...(S.dev?{deviceId:{ideal:S.dev}}:{facingMode:{ideal:S.face}}),width:{ideal:width},height:{ideal:height},frameRate:{ideal:30,max:30}};
       if(!swap)video.aspectRatio={ideal:width/height};
       return navigator.mediaDevices.getUserMedia({video,audio:withAudio?{echoCancellation:true,noiseSuppression:true}:false});
     };
@@ -279,7 +279,7 @@ async function startCam(){
 $('#flip').onclick=()=>{if(rec)return;S.face=S.face=='user'?'environment':'user';S.dev='';sv('tp2',S);startCam()};
 
 // record
-let rec=null,chunks=[],tI=null,t0=0,blob=null,previewUrl=null,recordCanvas=null,recordFrame=0,recordPainter=()=>{},recordingMirror=false;
+let rec=null,chunks=[],tI=null,t0=0,blob=null,previewUrl=null,recordCanvas=null,recordFrame=0,recordCancel=()=>{},recordPainter=()=>{},recordingMirror=false;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 function clearRecording(){
   setPlay(false);clearInterval(tI);tI=null;blob=null;chunks=[];lastName='';
@@ -291,10 +291,25 @@ function clearRecording(){
 function makeRecordStream(){
   const track=stream.getVideoTracks()[0],settings=track.getSettings(),w=settings.width||cam.videoWidth,h=settings.height||cam.videoHeight;
   if(!w||!h||!cam.videoWidth){throw new Error('camera-not-ready')}
+  recordingMirror=S.mirrorVideo&&isFrontCamera();
+  // Avoid re-encoding the camera when mirroring is not needed.
+  if(!recordingMirror){recordCanvas=null;return stream}
   recordCanvas=document.createElement('canvas');recordCanvas.width=w;recordCanvas.height=h;
   const ctx=recordCanvas.getContext('2d',{alpha:false});
-  recordingMirror=S.mirrorVideo&&isFrontCamera();
-  recordPainter=()=>{if(!rec)return;ctx.save();if(recordingMirror){ctx.translate(w,0);ctx.scale(-1,1)}ctx.drawImage(cam,0,0,w,h);ctx.restore();recordFrame=requestAnimationFrame(recordPainter)};
+  const schedule=()=>{
+    if(cam.requestVideoFrameCallback){
+      recordFrame=cam.requestVideoFrameCallback(recordPainter);
+      recordCancel=()=>cam.cancelVideoFrameCallback?.(recordFrame);
+    }else{
+      recordFrame=requestAnimationFrame(recordPainter);
+      recordCancel=()=>cancelAnimationFrame(recordFrame);
+    }
+  };
+  recordPainter=()=>{
+    if(!rec)return;
+    ctx.save();ctx.translate(w,0);ctx.scale(-1,1);ctx.drawImage(cam,0,0,w,h);ctx.restore();
+    schedule();
+  };
   const out=recordCanvas.captureStream(Math.min(30,settings.frameRate||30));
   stream.getAudioTracks().forEach(t=>out.addTrack(t));
   return out;
@@ -309,14 +324,14 @@ $('#rec').onclick=async()=>{
   const types=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
   const mt=types.find(t=>MediaRecorder.isTypeSupported(t))||'';
   let recordStream;
-  try{recordStream=makeRecordStream();const actual=stream.getVideoTracks()[0].getSettings(),fps=Math.min(30,actual.frameRate||30),bitrate=Math.min(45e6,Math.max(12e6,(actual.width||1280)*(actual.height||720)*fps*.12));rec=new MediaRecorder(recordStream,mt?{mimeType:mt,videoBitsPerSecond:bitrate}:{videoBitsPerSecond:bitrate})}catch(e){rec=null;if(recordStream)recordStream.getTracks().forEach(t=>t.stop());note('تعذر تجهيز التسجيل. أعد فتح الكاميرا وحاول مرة أخرى.',3500);return}
+  try{recordStream=makeRecordStream();const actual=stream.getVideoTracks()[0].getSettings(),fps=Math.min(30,actual.frameRate||30),bitrate=Math.min(24e6,Math.max(4e6,(actual.width||1280)*(actual.height||720)*fps*.08));rec=new MediaRecorder(recordStream,mt?{mimeType:mt,videoBitsPerSecond:bitrate}:{videoBitsPerSecond:bitrate})}catch(e){rec=null;if(recordStream&&recordStream!==stream)recordStream.getTracks().forEach(t=>t.stop());note('تعذر تجهيز التسجيل. أعد فتح الكاميرا وحاول مرة أخرى.',3500);return}
   recordPainter();chunks=[];
   rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
   rec.onstop=()=>{
     clearInterval(tI);$('#rt').style.display='none';
     const dur=Math.round((Date.now()-t0)/1000);
     const mime=rec.mimeType||'video/webm';blob=new Blob(chunks,{type:mime});rec=null;lastName='';
-    cancelAnimationFrame(recordFrame);recordStream.getTracks().forEach(t=>t.stop());recordCanvas=null;
+    recordCancel();if(recordStream!==stream)recordStream.getTracks().forEach(t=>t.stop());recordCanvas=null;recordCancel=()=>{};
     const mp=blob.type.includes('mp4');
     $('#rec').innerHTML=ic('rec');setPlay(false);
     if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=URL.createObjectURL(blob);$('#pv').src=previewUrl;
