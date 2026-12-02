@@ -22,6 +22,10 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+      - name: Prepare launcher icon
+        run: |
+          mkdir -p app/src/main/res/mipmap-xxxhdpi
+          cp ../icon-192.png app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
