@@ -58,6 +58,24 @@ textarea{height:46vh;line-height:1.6;resize:none}
 #res video{flex:1;min-height:0;width:100%;border-radius:14px;background:#111}
 #res .g2{grid-template-columns:1fr 1fr 1fr}
 #msg{position:fixed;left:16px;right:16px;top:40%;text-align:center;background:var(--p);padding:16px;border-radius:14px;display:none;z-index:10;font-size:15px;line-height:1.6}
+
+.sh{font-size:16px;max-height:74%}
+.sh:before{content:'';display:block;width:42px;height:4px;border-radius:2px;background:#444;margin:-6px auto 12px}
+.sh h3{font-size:20px;margin-bottom:10px}
+.row label{font-size:15px}.btn{font-size:16px;padding:14px}
+select,input[type=text],textarea{font-size:16px}.sw{font-size:16px}
+#info{font-size:13px!important;line-height:1.7;color:#aaa!important}
+#dock .drow{background:rgba(18,18,20,.55);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-radius:44px;padding:8px 12px;border:1px solid rgba(255,255,255,.09)}
+#play{background:linear-gradient(145deg,#e3c46f,#b88a2c);box-shadow:0 4px 16px rgba(201,162,74,.4)}
+#rec{box-shadow:0 0 0 6px rgba(230,57,70,.18)}
+@keyframes pu{50%{opacity:.5}}#rt{animation:pu 1.2s infinite;font-size:15px}
+#res{background:#0b0b0d;align-items:center;overflow:auto;gap:14px}
+#res video{flex:none;width:auto;max-width:100%;max-height:50vh;margin:0 auto;border-radius:18px;box-shadow:0 8px 30px rgba(0,0,0,.6)}
+.rh{display:flex;flex-direction:column;align-items:center;font-size:22px;font-weight:700;color:var(--g);margin-top:6px}
+.chips{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+.chip2{background:#1f1f23;border:1px solid #333;border-radius:20px;padding:7px 14px;font-size:15px}
+#fmt{font-size:16px!important;line-height:1.8!important;text-align:center;color:#ddd!important;padding:0 8px;white-space:pre-line}
+.rbt{display:grid;gap:10px;width:100%;margin-top:auto}
 </style>
 </head>
 <body>
@@ -98,6 +116,8 @@ textarea{height:46vh;line-height:1.6;resize:none}
   <div class="sw"><span>خط القراءة الإرشادي</span><input type="checkbox" id="guideT"></div>
   <div class="sw"><span>عكس الكلام (مرآة)</span><input type="checkbox" id="mir"></div>
   <div class="sw"><span>عدّاد 3-2-1 قبل التسجيل</span><input type="checkbox" id="cdn"></div>
+  <div class="row"><label>الكاميرا</label><select id="camSel"></select></div>
+  <div class="sw"><span>حفظ تلقائي بعد التسجيل</span><input type="checkbox" id="auto"></div>
   <div id="info" style="font-size:12px;color:#999;margin:4px 0 10px"></div>
   <button class="btn pr" style="width:100%" id="x1">تم</button>
 </div>
@@ -117,12 +137,14 @@ textarea{height:46vh;line-height:1.6;resize:none}
 </div>
 
 <div id="res">
+  <div class="rh">✓ تم التسجيل</div>
   <video id="pv" controls playsinline></video>
-  <div id="fmt" style="font-size:13px;color:#ccc;text-align:center;line-height:1.7"></div>
-  <div class="g2">
-    <button class="btn pr" id="dwn">حفظ</button>
-    <button class="btn" id="shr">مشاركة</button>
-    <button class="btn" id="cls">رجوع</button>
+  <div class="chips" id="chips"></div>
+  <div id="fmt"></div>
+  <div class="rbt">
+    <button class="btn pr" id="dwn">حفظ في الجهاز</button>
+    <button class="btn" id="shr">مشاركة / حفظ في الجاليري</button>
+    <button class="btn" id="cls">تصوير جديد</button>
   </div>
 </div>
 
@@ -138,7 +160,7 @@ const ic=n=>`<svg viewBox="0 0 24 24" fill="currentColor">${I[n]}</svg>`;
 $$('[data-ic]').forEach(e=>e.innerHTML=ic(e.dataset.ic));
 const ld=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
 const sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-const D={size:46,speed:60,lh:1.5,tOp:1,bOp:.4,hgt:48,pos:'top',font:'Tahoma,Arial,sans-serif',align:'center',res:'1080',asp:'0.5625',fit:'contain',tCol:'#ffffff',bCol:'#000000',mir:false,guideT:true,cdn:true,face:'user'};
+const D={size:46,speed:60,lh:1.5,tOp:1,bOp:.4,hgt:48,pos:'top',font:'Tahoma,Arial,sans-serif',align:'center',res:'1080',auto:true,dev:'',asp:'0.5625',fit:'contain',tCol:'#ffffff',bCol:'#000000',mir:false,guideT:true,cdn:true,face:'user'};
 let S={...D,...ld('tp2',{})};
 let L=ld('tp2s',[{id:1,name:'سكريبت 1',text:'اكتب الكلام هنا من زرار السكريبتات.\n\nدوس تشغيل والكلام هيتحرك لوحده، وتقدر تسحبه بإصبعك.'}]);
 let cid=ld('tp2c',L[0].id);
@@ -192,7 +214,7 @@ function sync(){CTL.forEach(([k])=>{$('#r_'+k).value=S[k];$('#v_'+k).textContent
 CTL.forEach(([k])=>$('#r_'+k).oninput=e=>{S[k]=+e.target.value;sv('tp2',S);sync();apply()});
 ['pos','align','font','res','asp','fit'].forEach(k=>{const el=$('#'+k);el.value=S[k];el.onchange=()=>{S[k]=el.value;sv('tp2',S);apply();if(k=='res'||k=='asp')startCam()}});
 ['tCol','bCol'].forEach(k=>{const el=$('#'+k);el.value=S[k];el.oninput=()=>{S[k]=el.value;sv('tp2',S);apply()}});
-[['guideT','guideT'],['mir','mir'],['cdn','cdn']].forEach(([id,k])=>{const el=$('#'+id);el.checked=S[k];el.onchange=()=>{S[k]=el.checked;sv('tp2',S);apply()}});
+[['guideT','guideT'],['mir','mir'],['cdn','cdn'],['auto','auto']].forEach(([id,k])=>{const el=$('#'+id);el.checked=S[k];el.onchange=()=>{S[k]=el.checked;sv('tp2',S);apply()}});
 
 // sheets
 const open=id=>{$$('.sh').forEach(s=>s.classList.remove('open'));if(id)$(id).classList.add('open');$('#bd').style.display=id?'block':'none'};
@@ -215,6 +237,7 @@ $('#im').onclick=()=>$('#fi').click();
 $('#fi').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>add(f.name.replace(/\.[^.]+$/,''),String(r.result));r.readAsText(f);e.target.value=''};
 
 // camera
+let RES='',lastName='';const fmtT=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
 let stream=null,wl=null;
 const note=(t,ms)=>{const m=$('#msg');m.textContent=t;m.style.display=t?'block':'none';if(ms)setTimeout(()=>m.style.display='none',ms)};
 async function awake(){try{wl=await navigator.wakeLock.request('screen')}catch(e){}}
@@ -224,16 +247,16 @@ async function startCam(){
   try{
     if(stream)stream.getTracks().forEach(t=>t.stop());
     const H=+S.res,A=+S.asp;let w,h;if(A<1){w=H;h=Math.round(H/A)}else{w=Math.round(H*A);h=H}
-    const want=(w,h)=>({video:{facingMode:S.face,width:{ideal:w},height:{ideal:h},aspectRatio:{ideal:w/h}},audio:{echoCancellation:true,noiseSuppression:true}});
+    const want=(w,h)=>({video:{...(S.dev?{deviceId:{exact:S.dev}}:{facingMode:S.face}),width:{ideal:w},height:{ideal:h},aspectRatio:{ideal:w/h}},audio:{echoCancellation:true,noiseSuppression:true}});
     stream=await navigator.mediaDevices.getUserMedia(want(w,h));
     let st=stream.getVideoTracks()[0].getSettings();
     if((st.width>st.height)!==(w>h)){stream.getTracks().forEach(t=>t.stop());stream=await navigator.mediaDevices.getUserMedia(want(h,w));st=stream.getVideoTracks()[0].getSettings()}
     try{const tr=stream.getVideoTracks()[0],cp=tr.getCapabilities&&tr.getCapabilities();if(cp&&cp.zoom)await tr.applyConstraints({advanced:[{zoom:cp.zoom.min}]})}catch(e){}
-    $('#info').textContent='الكاميرا بتسجل بدقة '+st.width+'×'+st.height;
+    RES=st.width+'×'+st.height;$('#info').textContent='الكاميرا: '+(stream.getVideoTracks()[0].label||'غير معروفة')+' • '+RES+(st.frameRate?' @'+Math.round(st.frameRate)+'fps':'');lc();
     cam.srcObject=stream;note('');apply();awake();
   }catch(e){note('مش قادر أفتح الكاميرا. اسمح بالكاميرا والميكروفون، وافتح التطبيق من رابط https.')}
 }
-$('#flip').onclick=()=>{if(rec)return;S.face=S.face=='user'?'environment':'user';sv('tp2',S);startCam()};
+$('#flip').onclick=()=>{if(rec)return;S.face=S.face=='user'?'environment':'user';S.dev='';sv('tp2',S);startCam()};
 
 // record
 let rec=null,chunks=[],tI=null,t0=0,blob=null;
@@ -251,9 +274,15 @@ $('#rec').onclick=async()=>{
   rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
   rec.onstop=()=>{
     clearInterval(tI);$('#rt').style.display='none';
-    blob=new Blob(chunks,{type:rec.mimeType||'video/webm'});rec=null;const mp=blob.type.includes('mp4');$('#fmt').textContent='الصيغة: '+(mp?'MP4':'WEBM')+' • الحجم: '+(blob.size/1048576).toFixed(1)+' MB'+(mp?' — اضغط حفظ وهيتحفظ في مجلد Downloads.':' — الجاليري غالبًا مش بيعرض WEBM. اضغط مشاركة واحفظه في Google Photos أو Drive، أو افتحه من تطبيق الملفات.');
+    const dur=Math.round((Date.now()-t0)/1000);
+    blob=new Blob(chunks,{type:rec.mimeType||'video/webm'});rec=null;
+    const mp=blob.type.includes('mp4');
     $('#rec').innerHTML=ic('rec');setPlay(false);
-    $('#pv').src=URL.createObjectURL(blob);$('#res').style.display='flex';
+    $('#pv').src=URL.createObjectURL(blob);
+    $('#chips').innerHTML=[mp?'MP4':'WEBM',(blob.size/1048576).toFixed(1)+' MB',fmtT(dur),RES].map(x=>`<span class="chip2">${x}</span>`).join('');
+    $('#res').style.display='flex';
+    const w=mp?'':'\nالصيغة WEBM: الجاليري غالبًا مش بيعرضها. استخدم مشاركة أو افتحها من تطبيق الملفات.';
+    if(S.auto){save();$('#fmt').textContent='✓ اتحفظ تلقائيًا في مجلد Downloads'+w}else $('#fmt').textContent='اضغط حفظ في الجهاز'+w;
   };
   rec.start(1000);t0=Date.now();
   $('#rt').style.display='block';$('#rec').innerHTML=ic('stop');
@@ -261,7 +290,10 @@ $('#rec').onclick=async()=>{
   resetPos();setPlay(true);
 };
 const fname=()=>'video-'+Date.now()+(blob.type.includes('mp4')?'.mp4':'.webm');
-$('#dwn').onclick=()=>{const n=fname(),a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=n;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);$('#fmt').textContent='اتحفظ في مجلد Downloads باسم '+n};
+function save(){const n=fname(),a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=n;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);lastName=n}
+$('#dwn').onclick=()=>{save();$('#fmt').textContent='✓ اتحفظ في مجلد Downloads باسم '+lastName};
+async function lc(){try{const d=(await navigator.mediaDevices.enumerateDevices()).filter(x=>x.kind=='videoinput'),c=$('#camSel');c.innerHTML='<option value="">تلقائي ('+(S.face=='user'?'الأمامية':'الخلفية')+')</option>'+d.map((x,i)=>`<option value="${x.deviceId}">${esc(x.label||'كاميرا '+(i+1))}</option>`).join('');c.value=S.dev||''}catch(e){}}
+$('#camSel').onchange=e=>{S.dev=e.target.value;sv('tp2',S);startCam()};
 $('#shr').onclick=async()=>{const f=new File([blob],fname(),{type:blob.type});
   if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]})}catch(e){}}else $('#dwn').click()};
 $('#cls').onclick=()=>{$('#res').style.display='none';$('#pv').removeAttribute('src')};
