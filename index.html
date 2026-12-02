@@ -107,7 +107,7 @@ select,input[type=text],textarea{font-size:16px}.sw{font-size:16px}
     <div class="row"><label>مكان المربع</label><select id="pos"><option value="top">فوق</option><option value="mid">منتصف</option><option value="bot">تحت</option></select></div>
     <div class="row"><label>المحاذاة</label><select id="align"><option value="center">وسط</option><option value="right">يمين</option><option value="left">يسار</option></select></div>
     <div class="row"><label>نوع الخط</label><select id="font"><option value="Tahoma,Arial,sans-serif">عادي</option><option value="'Traditional Arabic','Noto Naskh Arabic',serif">نسخ</option><option value="Georgia,serif">سيريف</option><option value="'Arial Black',Impact,sans-serif">عريض</option></select></div>
-    <div class="row"><label>جودة الفيديو</label><select id="res"><option value="720">720p</option><option value="1080">1080p</option><option value="2160">4K</option></select></div>
+    <div class="row"><label>جودة الفيديو المطلوبة</label><select id="videoQuality"><option value="720">720p</option><option value="1080">1080p</option><option value="2160">4K</option></select></div>
     <div class="row"><label>نسبة الكادر</label><select id="asp"><option value="0.5625">9:16 طولي</option><option value="0.75">3:4</option><option value="1.7778">16:9 عرضي</option></select></div>
     <div class="row"><label>عرض الكاميرا</label><select id="fit"><option value="contain">الكادر كامل</option><option value="cover">ملء الشاشة</option></select></div>
     <div class="row"><label>لون الكلام</label><input type="color" id="tCol"></div>
@@ -115,6 +115,7 @@ select,input[type=text],textarea{font-size:16px}.sw{font-size:16px}
   </div>
   <div class="sw"><span>خط القراءة الإرشادي</span><input type="checkbox" id="guideT"></div>
   <div class="sw"><span>عكس الكلام (مرآة)</span><input type="checkbox" id="mir"></div>
+  <div class="sw"><span>عكس صورة السيلفي في الفيديو المحفوظ</span><input type="checkbox" id="camMir"></div>
   <div class="sw"><span>عدّاد 3-2-1 قبل التسجيل</span><input type="checkbox" id="cdn"></div>
   <div class="row"><label>الكاميرا</label><select id="camSel"></select></div>
   <div class="sw"><span>حفظ تلقائي بعد التسجيل</span><input type="checkbox" id="auto"></div>
@@ -136,7 +137,7 @@ select,input[type=text],textarea{font-size:16px}.sw{font-size:16px}
   <button class="btn pr" style="width:100%;margin-top:12px" id="x2">جاهز للقراءة</button>
 </div>
 
-<div id="res">
+<div id="resultScreen">
   <div class="rh">✓ تم التسجيل</div>
   <video id="pv" controls playsinline></video>
   <div class="chips" id="chips"></div>
@@ -160,13 +161,14 @@ const ic=n=>`<svg viewBox="0 0 24 24" fill="currentColor">${I[n]}</svg>`;
 $$('[data-ic]').forEach(e=>e.innerHTML=ic(e.dataset.ic));
 const ld=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
 const sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-const D={size:46,speed:60,lh:1.5,tOp:1,bOp:.4,hgt:48,pos:'top',font:'Tahoma,Arial,sans-serif',align:'center',res:'1080',auto:true,dev:'',asp:'0.5625',fit:'contain',tCol:'#ffffff',bCol:'#000000',mir:false,guideT:true,cdn:true,face:'user'};
+const D={size:46,speed:60,lh:1.5,tOp:1,bOp:.4,hgt:48,pos:'top',font:'Tahoma,Arial,sans-serif',align:'center',res:'1080',auto:true,dev:'',asp:'0.5625',fit:'contain',tCol:'#ffffff',bCol:'#000000',mir:false,mirrorVideo:true,guideT:true,cdn:true,face:'user'};
 let S={...D,...ld('tp2',{})};
 let L=ld('tp2s',[{id:1,name:'سكريبت 1',text:'اكتب الكلام هنا من زرار السكريبتات.\n\nدوس تشغيل والكلام هيتحرك لوحده، وتقدر تسحبه بإصبعك.'}]);
 let cid=ld('tp2c',L[0].id);
 const cur=()=>L.find(x=>x.id==cid)||L[0];
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const box=$('#box'),txt=$('#txt'),cam=$('#cam');
+const isFrontCamera=()=>{const mode=stream?.getVideoTracks?.()[0]?.getSettings?.().facingMode;return mode?mode==='user':S.face==='user'};
 const rgba=(h,a)=>{const n=parseInt(h.slice(1),16);return `rgba(${n>>16},${(n>>8)&255},${n&255},${a})`};
 let y=0,playing=false,last=0,y0=0;
 const TOP='calc(66px + env(safe-area-inset-top,0px))';
@@ -182,7 +184,7 @@ function apply(){
   else{box.style.top='auto';box.style.bottom='calc(150px + env(safe-area-inset-bottom,0px))'}
   Object.assign(txt.style,{fontSize:S.size+'px',lineHeight:S.lh,color:S.tCol,opacity:S.tOp,fontFamily:S.font,textAlign:S.align});
   $('#guide').style.display=S.guideT?'block':'none';
-  cam.style.transform=S.face=='user'?'scaleX(-1)':'none';
+  cam.style.transform=S.mirrorVideo&&isFrontCamera()?'scaleX(-1)':'none';
   $('#spv').textContent=S.speed;
   draw();
 }
@@ -212,9 +214,11 @@ const CTL=[['size','حجم الخط',20,140,1],['speed','السرعة',5,300,1],
 $('#ctl').innerHTML=CTL.map(([k,l,a,b,s])=>`<div class="row"><label>${l}<b id="v_${k}"></b></label><input type="range" id="r_${k}" min="${a}" max="${b}" step="${s}"></div>`).join('');
 function sync(){CTL.forEach(([k])=>{$('#r_'+k).value=S[k];$('#v_'+k).textContent=S[k]})}
 CTL.forEach(([k])=>$('#r_'+k).oninput=e=>{S[k]=+e.target.value;sv('tp2',S);sync();apply()});
-['pos','align','font','res','asp','fit'].forEach(k=>{const el=$('#'+k);el.value=S[k];el.onchange=()=>{S[k]=el.value;sv('tp2',S);apply();if(k=='res'||k=='asp')startCam()}});
+$('#videoQuality').value=S.res;
+['pos','align','font','asp','fit'].forEach(k=>{const el=$('#'+k);el.value=S[k];el.onchange=()=>{S[k]=el.value;sv('tp2',S);apply();if(k=='asp')startCam()}});
+$('#videoQuality').onchange=()=>{S.res=$('#videoQuality').value;sv('tp2',S);startCam()};
 ['tCol','bCol'].forEach(k=>{const el=$('#'+k);el.value=S[k];el.oninput=()=>{S[k]=el.value;sv('tp2',S);apply()}});
-[['guideT','guideT'],['mir','mir'],['cdn','cdn'],['auto','auto']].forEach(([id,k])=>{const el=$('#'+id);el.checked=S[k];el.onchange=()=>{S[k]=el.checked;sv('tp2',S);apply()}});
+[['guideT','guideT'],['mir','mir'],['camMir','mirrorVideo'],['cdn','cdn'],['auto','auto']].forEach(([id,k])=>{const el=$('#'+id);el.checked=S[k];el.onchange=()=>{S[k]=el.checked;sv('tp2',S);apply()}});
 
 // sheets
 const open=id=>{$$('.sh').forEach(s=>s.classList.remove('open'));if(id)$(id).classList.add('open');$('#bd').style.display=id?'block':'none'};
@@ -246,43 +250,80 @@ async function startCam(){
   if(rec)return;
   try{
     if(stream)stream.getTracks().forEach(t=>t.stop());
+    stream=null;
+    if(!navigator.mediaDevices?.getUserMedia)throw new Error('المتصفح لا يوفّر الكاميرا. حدّث Android System WebView أو افتح الرابط في Chrome.');
     const H=+S.res,A=+S.asp;let w,h;if(A<1){w=H;h=Math.round(H/A)}else{w=Math.round(H*A);h=H}
-    const want=(w,h)=>({video:{...(S.dev?{deviceId:{exact:S.dev}}:{facingMode:S.face}),width:{ideal:w},height:{ideal:h},aspectRatio:{ideal:w/h}},audio:{echoCancellation:true,noiseSuppression:true}});
-    stream=await navigator.mediaDevices.getUserMedia(want(w,h));
+    const request=async(withAudio=true,swap=false)=>{
+      const width=swap?h:w,height=swap?w:h;
+      const video={...(S.dev?{deviceId:{ideal:S.dev}}:{facingMode:{ideal:S.face}}),width:{ideal:width},height:{ideal:height}};
+      if(!swap)video.aspectRatio={ideal:width/height};
+      return navigator.mediaDevices.getUserMedia({video,audio:withAudio?{echoCancellation:true,noiseSuppression:true}:false});
+    };
+    let audioUnavailable=false,firstError;
+    try{stream=await request(true)}catch(e){firstError=e}
+    if(!stream&&S.dev){S.dev='';sv('tp2',S);try{stream=await request(true)}catch(e){firstError=e}}
+    if(!stream&&firstError?.name==='OverconstrainedError'){try{stream=await request(true,true)}catch(e){firstError=e}}
+    if(!stream&&firstError?.name==='NotAllowedError'){try{stream=await request(false);audioUnavailable=true}catch(e){firstError=e}}
+    if(!stream)throw firstError||new Error('لم يتمكن المتصفح من تشغيل الكاميرا.');
     let st=stream.getVideoTracks()[0].getSettings();
-    if((st.width>st.height)!==(w>h)){stream.getTracks().forEach(t=>t.stop());stream=await navigator.mediaDevices.getUserMedia(want(h,w));st=stream.getVideoTracks()[0].getSettings()}
-    try{const tr=stream.getVideoTracks()[0],cp=tr.getCapabilities&&tr.getCapabilities();if(cp&&cp.zoom)await tr.applyConstraints({advanced:[{zoom:cp.zoom.min}]})}catch(e){}
-    RES=st.width+'×'+st.height;$('#info').textContent='الكاميرا: '+(stream.getVideoTracks()[0].label||'غير معروفة')+' • '+RES+(st.frameRate?' @'+Math.round(st.frameRate)+'fps':'');lc();
+    if((st.width>st.height)!==(w>h)){stream.getTracks().forEach(t=>t.stop());stream=await request(!audioUnavailable,true);st=stream.getVideoTracks()[0].getSettings()}
+    RES=st.width+'×'+st.height;$('#info').textContent='الدقة الفعلية: '+RES+(st.frameRate?' @'+Math.round(st.frameRate)+'fps':'')+' • قد يختار الهاتف دقة أقل حسب الكاميرا والإضاءة';lc();
     cam.srcObject=stream;note('');apply();awake();
-  }catch(e){note('مش قادر أفتح الكاميرا. اسمح بالكاميرا والميكروفون، وافتح التطبيق من رابط https.')}
+    if(audioUnavailable)note('الكاميرا اشتغلت، لكن الميكروفون غير متاح؛ اسمح بميكروفون التطبيق لتسجيل الصوت.',7000);
+  }catch(e){
+    const name=e?.name||'CameraError',msg=e?.message||String(e);
+    const advice=name==='NotAllowedError'?'راجع إذن الكاميرا والميكروفون للتطبيق واسمح باستخدامهما أثناء تشغيله.':name==='NotFoundError'?'لم يعثر Android على كاميرا متاحة.':name==='NotReadableError'||name==='TrackStartError'?'الكاميرا مشغولة بتطبيق آخر؛ أغلق تطبيق الكاميرا وحاول مجددًا.':name==='OverconstrainedError'?'الكاميرا لا تدعم الدقة أو الاتجاه المطلوب؛ اختر كاميرا أخرى أو أعد تشغيل التطبيق.':name==='SecurityError'?'افتح التطبيق من عنوان HTTPS.':'حدّث Android System WebView أو جرّب Chrome.';
+    note('تعذر فتح الكاميرا ('+name+'). '+advice+'\n'+msg);
+  }
 }
 $('#flip').onclick=()=>{if(rec)return;S.face=S.face=='user'?'environment':'user';S.dev='';sv('tp2',S);startCam()};
 
 // record
-let rec=null,chunks=[],tI=null,t0=0,blob=null;
+let rec=null,chunks=[],tI=null,t0=0,blob=null,previewUrl=null,recordCanvas=null,recordFrame=0,recordPainter=()=>{},recordingMirror=false;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
+function clearRecording(){
+  setPlay(false);clearInterval(tI);tI=null;blob=null;chunks=[];lastName='';
+  if(previewUrl){URL.revokeObjectURL(previewUrl);previewUrl=null}
+  const pv=$('#pv');pv.pause();pv.removeAttribute('src');pv.load();
+  $('#resultScreen').style.display='none';$('#chips').innerHTML='';$('#fmt').textContent='';
+  $('#rt').style.display='none';$('#tm').textContent='00:00';resetPos();
+}
+function makeRecordStream(){
+  const track=stream.getVideoTracks()[0],settings=track.getSettings(),w=settings.width||cam.videoWidth,h=settings.height||cam.videoHeight;
+  if(!w||!h||!cam.videoWidth){throw new Error('camera-not-ready')}
+  recordCanvas=document.createElement('canvas');recordCanvas.width=w;recordCanvas.height=h;
+  const ctx=recordCanvas.getContext('2d',{alpha:false});
+  recordingMirror=S.mirrorVideo&&isFrontCamera();
+  recordPainter=()=>{if(!rec)return;ctx.save();if(recordingMirror){ctx.translate(w,0);ctx.scale(-1,1)}ctx.drawImage(cam,0,0,w,h);ctx.restore();recordFrame=requestAnimationFrame(recordPainter)};
+  const out=recordCanvas.captureStream(Math.min(30,settings.frameRate||30));
+  stream.getAudioTracks().forEach(t=>out.addTrack(t));
+  return out;
+}
 $('#rec').onclick=async()=>{
   if(rec){rec.stop();return}
+  clearRecording();
   if(!stream){await startCam();if(!stream)return}
   if(!window.MediaRecorder){note('المتصفح ده مش بيدعم التسجيل. جرّب Chrome.',3500);return}
   open();
   if(S.cdn){const c=$('#cd');c.style.display='grid';for(let i=3;i>0;i--){c.textContent=i;await wait(1000)}c.style.display='none'}
   const types=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
   const mt=types.find(t=>MediaRecorder.isTypeSupported(t))||'';
-  try{rec=new MediaRecorder(stream,mt?{mimeType:mt,videoBitsPerSecond:10e6}:{})}catch(e){note('التسجيل مش شغال على الجهاز ده',3500);return}
-  chunks=[];
+  let recordStream;
+  try{recordStream=makeRecordStream();const actual=stream.getVideoTracks()[0].getSettings(),fps=Math.min(30,actual.frameRate||30),bitrate=Math.min(45e6,Math.max(12e6,(actual.width||1280)*(actual.height||720)*fps*.12));rec=new MediaRecorder(recordStream,mt?{mimeType:mt,videoBitsPerSecond:bitrate}:{videoBitsPerSecond:bitrate})}catch(e){rec=null;if(recordStream)recordStream.getTracks().forEach(t=>t.stop());note('تعذر تجهيز التسجيل. أعد فتح الكاميرا وحاول مرة أخرى.',3500);return}
+  recordPainter();chunks=[];
   rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
   rec.onstop=()=>{
     clearInterval(tI);$('#rt').style.display='none';
     const dur=Math.round((Date.now()-t0)/1000);
-    blob=new Blob(chunks,{type:rec.mimeType||'video/webm'});rec=null;
+    const mime=rec.mimeType||'video/webm';blob=new Blob(chunks,{type:mime});rec=null;lastName='';
+    cancelAnimationFrame(recordFrame);recordStream.getTracks().forEach(t=>t.stop());recordCanvas=null;
     const mp=blob.type.includes('mp4');
     $('#rec').innerHTML=ic('rec');setPlay(false);
-    $('#pv').src=URL.createObjectURL(blob);
+    if(previewUrl)URL.revokeObjectURL(previewUrl);previewUrl=URL.createObjectURL(blob);$('#pv').src=previewUrl;
     $('#chips').innerHTML=[mp?'MP4':'WEBM',(blob.size/1048576).toFixed(1)+' MB',fmtT(dur),RES].map(x=>`<span class="chip2">${x}</span>`).join('');
-    $('#res').style.display='flex';
+    $('#resultScreen').style.display='flex';
     const w=mp?'':'\nالصيغة WEBM: الجاليري غالبًا مش بيعرضها. استخدم مشاركة أو افتحها من تطبيق الملفات.';
-    if(S.auto){save();$('#fmt').textContent='✓ اتحفظ تلقائيًا في مجلد Downloads'+w}else $('#fmt').textContent='اضغط حفظ في الجهاز'+w;
+    if(S.auto){$('#fmt').textContent='جارٍ حفظ الفيديو...'+w;save().then(()=>$('#fmt').textContent='✓ اتحفظ تلقائيًا في مجلد Downloads'+w).catch(()=>$('#fmt').textContent='تعذر الحفظ تلقائيًا. اضغط حفظ في الجهاز.'+w)}else $('#fmt').textContent='اضغط حفظ في الجهاز'+w;
   };
   rec.start(1000);t0=Date.now();
   $('#rt').style.display='block';$('#rec').innerHTML=ic('stop');
@@ -290,16 +331,35 @@ $('#rec').onclick=async()=>{
   resetPos();setPlay(true);
 };
 const fname=()=>'video-'+Date.now()+(blob.type.includes('mp4')?'.mp4':'.webm');
-function save(){const n=fname(),a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=n;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);lastName=n}
-$('#dwn').onclick=()=>{save();$('#fmt').textContent='✓ اتحفظ في مجلد Downloads باسم '+lastName};
+async function save(){
+  const n=fname();lastName=n;
+  if(window.AndroidVideo){
+    const bridge=window.AndroidVideo;
+    if(!bridge.beginSave(n,blob.type))throw new Error('تعذر إنشاء ملف الحفظ');
+    try{
+      const size=256*1024;
+      for(let offset=0;offset<blob.size;offset+=size){
+        const part=blob.slice(offset,Math.min(offset+size,blob.size));
+        const encoded=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]);r.onerror=reject;r.readAsDataURL(part)});
+        if(!bridge.appendChunk(encoded))throw new Error('تعذر كتابة الفيديو');
+      }
+      if(!bridge.finishSave())throw new Error('تعذر إغلاق ملف الفيديو');
+    }catch(e){bridge.abortSave();throw e}
+    return;
+  }
+  const a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=n;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);
+}
+$('#dwn').onclick=async()=>{try{await save();$('#fmt').textContent='✓ اتحفظ في مجلد Downloads باسم '+lastName}catch(e){$('#fmt').textContent=e.message||'تعذر حفظ الفيديو'}};
 async function lc(){try{const d=(await navigator.mediaDevices.enumerateDevices()).filter(x=>x.kind=='videoinput'),c=$('#camSel');c.innerHTML='<option value="">تلقائي ('+(S.face=='user'?'الأمامية':'الخلفية')+')</option>'+d.map((x,i)=>`<option value="${x.deviceId}">${esc(x.label||'كاميرا '+(i+1))}</option>`).join('');c.value=S.dev||''}catch(e){}}
 $('#camSel').onchange=e=>{S.dev=e.target.value;sv('tp2',S);startCam()};
-$('#shr').onclick=async()=>{const f=new File([blob],fname(),{type:blob.type});
+$('#shr').onclick=async()=>{if(window.AndroidVideo){try{if(!lastName)await save();window.AndroidVideo.shareLast()}catch(e){$('#fmt').textContent=e.message||'احفظ الفيديو أولاً لمشاركته'}return}const f=new File([blob],fname(),{type:blob.type});
   if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]})}catch(e){}}else $('#dwn').click()};
-$('#cls').onclick=()=>{$('#res').style.display='none';$('#pv').removeAttribute('src')};
+$('#cls').onclick=clearRecording;
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-sync();render();apply();startCam();
+sync();render();apply();clearRecording();startCam();
+window.addEventListener('pageshow',e=>{if(e.persisted){clearRecording();render()}});
 </script>
 </body>
 </html>
+
