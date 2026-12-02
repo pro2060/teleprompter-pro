@@ -15,7 +15,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
 html,body{margin:0;height:100%;background:#000;color:#f2f2f2;font-family:Tahoma,Arial,sans-serif;overflow:hidden;touch-action:none}
 svg{width:24px;height:24px;display:block}
-#cam{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
+#cam{position:fixed;inset:0;width:100%;height:100%;object-fit:var(--fit,contain);background:#000}
 #box{position:fixed;left:0;right:0;overflow:hidden;background:var(--bg)}
 #txt{position:absolute;left:0;right:0;padding:0 6%;white-space:pre-wrap;font-weight:700;text-shadow:0 1px 6px rgba(0,0,0,.7);will-change:transform}
 #guide{position:absolute;left:0;right:0;top:35%;border-top:2px dashed rgba(201,162,74,.85);pointer-events:none}
@@ -90,12 +90,15 @@ textarea{height:46vh;line-height:1.6;resize:none}
     <div class="row"><label>المحاذاة</label><select id="align"><option value="center">وسط</option><option value="right">يمين</option><option value="left">يسار</option></select></div>
     <div class="row"><label>نوع الخط</label><select id="font"><option value="Tahoma,Arial,sans-serif">عادي</option><option value="'Traditional Arabic','Noto Naskh Arabic',serif">نسخ</option><option value="Georgia,serif">سيريف</option><option value="'Arial Black',Impact,sans-serif">عريض</option></select></div>
     <div class="row"><label>جودة الفيديو</label><select id="res"><option value="720">720p</option><option value="1080">1080p</option><option value="2160">4K</option></select></div>
+    <div class="row"><label>نسبة الكادر</label><select id="asp"><option value="0.5625">9:16 طولي</option><option value="0.75">3:4</option><option value="1.7778">16:9 عرضي</option></select></div>
+    <div class="row"><label>عرض الكاميرا</label><select id="fit"><option value="contain">الكادر كامل</option><option value="cover">ملء الشاشة</option></select></div>
     <div class="row"><label>لون الكلام</label><input type="color" id="tCol"></div>
     <div class="row"><label>لون الخلفية</label><input type="color" id="bCol"></div>
   </div>
   <div class="sw"><span>خط القراءة الإرشادي</span><input type="checkbox" id="guideT"></div>
   <div class="sw"><span>عكس الكلام (مرآة)</span><input type="checkbox" id="mir"></div>
   <div class="sw"><span>عدّاد 3-2-1 قبل التسجيل</span><input type="checkbox" id="cdn"></div>
+  <div id="info" style="font-size:12px;color:#999;margin:4px 0 10px"></div>
   <button class="btn pr" style="width:100%" id="x1">تم</button>
 </div>
 
@@ -115,6 +118,7 @@ textarea{height:46vh;line-height:1.6;resize:none}
 
 <div id="res">
   <video id="pv" controls playsinline></video>
+  <div id="fmt" style="font-size:13px;color:#ccc;text-align:center;line-height:1.7"></div>
   <div class="g2">
     <button class="btn pr" id="dwn">حفظ</button>
     <button class="btn" id="shr">مشاركة</button>
@@ -134,7 +138,7 @@ const ic=n=>`<svg viewBox="0 0 24 24" fill="currentColor">${I[n]}</svg>`;
 $$('[data-ic]').forEach(e=>e.innerHTML=ic(e.dataset.ic));
 const ld=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
 const sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-const D={size:46,speed:60,lh:1.5,tOp:1,bOp:.4,hgt:48,pos:'top',font:'Tahoma,Arial,sans-serif',align:'center',res:'1080',tCol:'#ffffff',bCol:'#000000',mir:false,guideT:true,cdn:true,face:'user'};
+const D={size:46,speed:60,lh:1.5,tOp:1,bOp:.4,hgt:48,pos:'top',font:'Tahoma,Arial,sans-serif',align:'center',res:'1080',asp:'0.5625',fit:'contain',tCol:'#ffffff',bCol:'#000000',mir:false,guideT:true,cdn:true,face:'user'};
 let S={...D,...ld('tp2',{})};
 let L=ld('tp2s',[{id:1,name:'سكريبت 1',text:'اكتب الكلام هنا من زرار السكريبتات.\n\nدوس تشغيل والكلام هيتحرك لوحده، وتقدر تسحبه بإصبعك.'}]);
 let cid=ld('tp2c',L[0].id);
@@ -149,7 +153,7 @@ function draw(){
   const t=txt.offsetHeight||1;$('#prog').style.width=Math.max(0,Math.min(100,(y0-y)/t*100))+'%';
 }
 function apply(){
-  document.documentElement.style.setProperty('--bg',rgba(S.bCol,S.bOp));
+  document.documentElement.style.setProperty('--bg',rgba(S.bCol,S.bOp));document.documentElement.style.setProperty('--fit',S.fit);
   box.style.height=S.hgt+'%';
   if(S.pos=='top'){box.style.top=TOP;box.style.bottom='auto'}
   else if(S.pos=='mid'){box.style.top=(100-S.hgt)/2+'%';box.style.bottom='auto'}
@@ -186,7 +190,7 @@ const CTL=[['size','حجم الخط',20,140,1],['speed','السرعة',5,300,1],
 $('#ctl').innerHTML=CTL.map(([k,l,a,b,s])=>`<div class="row"><label>${l}<b id="v_${k}"></b></label><input type="range" id="r_${k}" min="${a}" max="${b}" step="${s}"></div>`).join('');
 function sync(){CTL.forEach(([k])=>{$('#r_'+k).value=S[k];$('#v_'+k).textContent=S[k]})}
 CTL.forEach(([k])=>$('#r_'+k).oninput=e=>{S[k]=+e.target.value;sv('tp2',S);sync();apply()});
-['pos','align','font','res'].forEach(k=>{const el=$('#'+k);el.value=S[k];el.onchange=()=>{S[k]=el.value;sv('tp2',S);apply();if(k=='res')startCam()}});
+['pos','align','font','res','asp','fit'].forEach(k=>{const el=$('#'+k);el.value=S[k];el.onchange=()=>{S[k]=el.value;sv('tp2',S);apply();if(k=='res'||k=='asp')startCam()}});
 ['tCol','bCol'].forEach(k=>{const el=$('#'+k);el.value=S[k];el.oninput=()=>{S[k]=el.value;sv('tp2',S);apply()}});
 [['guideT','guideT'],['mir','mir'],['cdn','cdn']].forEach(([id,k])=>{const el=$('#'+id);el.checked=S[k];el.onchange=()=>{S[k]=el.checked;sv('tp2',S);apply()}});
 
@@ -219,8 +223,13 @@ async function startCam(){
   if(rec)return;
   try{
     if(stream)stream.getTracks().forEach(t=>t.stop());
-    const H=+S.res,W=Math.round(H*16/9),p=innerHeight>innerWidth;
-    stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:S.face,width:{ideal:p?H:W},height:{ideal:p?W:H}},audio:{echoCancellation:true,noiseSuppression:true}});
+    const H=+S.res,A=+S.asp;let w,h;if(A<1){w=H;h=Math.round(H/A)}else{w=Math.round(H*A);h=H}
+    const want=(w,h)=>({video:{facingMode:S.face,width:{ideal:w},height:{ideal:h},aspectRatio:{ideal:w/h}},audio:{echoCancellation:true,noiseSuppression:true}});
+    stream=await navigator.mediaDevices.getUserMedia(want(w,h));
+    let st=stream.getVideoTracks()[0].getSettings();
+    if((st.width>st.height)!==(w>h)){stream.getTracks().forEach(t=>t.stop());stream=await navigator.mediaDevices.getUserMedia(want(h,w));st=stream.getVideoTracks()[0].getSettings()}
+    try{const tr=stream.getVideoTracks()[0],cp=tr.getCapabilities&&tr.getCapabilities();if(cp&&cp.zoom)await tr.applyConstraints({advanced:[{zoom:cp.zoom.min}]})}catch(e){}
+    $('#info').textContent='الكاميرا بتسجل بدقة '+st.width+'×'+st.height;
     cam.srcObject=stream;note('');apply();awake();
   }catch(e){note('مش قادر أفتح الكاميرا. اسمح بالكاميرا والميكروفون، وافتح التطبيق من رابط https.')}
 }
@@ -235,14 +244,14 @@ $('#rec').onclick=async()=>{
   if(!window.MediaRecorder){note('المتصفح ده مش بيدعم التسجيل. جرّب Chrome.',3500);return}
   open();
   if(S.cdn){const c=$('#cd');c.style.display='grid';for(let i=3;i>0;i--){c.textContent=i;await wait(1000)}c.style.display='none'}
-  const types=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
+  const types=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
   const mt=types.find(t=>MediaRecorder.isTypeSupported(t))||'';
   try{rec=new MediaRecorder(stream,mt?{mimeType:mt,videoBitsPerSecond:10e6}:{})}catch(e){note('التسجيل مش شغال على الجهاز ده',3500);return}
   chunks=[];
   rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
   rec.onstop=()=>{
     clearInterval(tI);$('#rt').style.display='none';
-    blob=new Blob(chunks,{type:rec.mimeType||'video/webm'});rec=null;
+    blob=new Blob(chunks,{type:rec.mimeType||'video/webm'});rec=null;const mp=blob.type.includes('mp4');$('#fmt').textContent='الصيغة: '+(mp?'MP4':'WEBM')+' • الحجم: '+(blob.size/1048576).toFixed(1)+' MB'+(mp?' — اضغط حفظ وهيتحفظ في مجلد Downloads.':' — الجاليري غالبًا مش بيعرض WEBM. اضغط مشاركة واحفظه في Google Photos أو Drive، أو افتحه من تطبيق الملفات.');
     $('#rec').innerHTML=ic('rec');setPlay(false);
     $('#pv').src=URL.createObjectURL(blob);$('#res').style.display='flex';
   };
@@ -252,7 +261,7 @@ $('#rec').onclick=async()=>{
   resetPos();setPlay(true);
 };
 const fname=()=>'video-'+Date.now()+(blob.type.includes('mp4')?'.mp4':'.webm');
-$('#dwn').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fname();document.body.appendChild(a);a.click();a.remove()};
+$('#dwn').onclick=()=>{const n=fname(),a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=n;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);$('#fmt').textContent='اتحفظ في مجلد Downloads باسم '+n};
 $('#shr').onclick=async()=>{const f=new File([blob],fname(),{type:blob.type});
   if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]})}catch(e){}}else $('#dwn').click()};
 $('#cls').onclick=()=>{$('#res').style.display='none';$('#pv').removeAttribute('src')};
