@@ -282,13 +282,13 @@ $('#rec').onclick=async()=>{
   const types=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
   const mt=types.find(t=>MediaRecorder.isTypeSupported(t))||'';
   let recordStream;
-  try{recordStream=makeRecordStream();rec=new MediaRecorder(recordStream,mt?{mimeType:mt,videoBitsPerSecond:10e6}:{})}catch(e){rec=null;if(recordStream)recordStream.getTracks().forEach(t=>t.stop());note('تعذر تجهيز التسجيل. أعد فتح الكاميرا وحاول مرة أخرى.',3500);return}
+  try{recordStream=makeRecordStream();const actual=stream.getVideoTracks()[0].getSettings(),fps=Math.min(30,actual.frameRate||30),bitrate=Math.min(45e6,Math.max(12e6,(actual.width||1280)*(actual.height||720)*fps*.12));rec=new MediaRecorder(recordStream,mt?{mimeType:mt,videoBitsPerSecond:bitrate}:{videoBitsPerSecond:bitrate})}catch(e){rec=null;if(recordStream)recordStream.getTracks().forEach(t=>t.stop());note('تعذر تجهيز التسجيل. أعد فتح الكاميرا وحاول مرة أخرى.',3500);return}
   recordPainter();chunks=[];
   rec.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
   rec.onstop=()=>{
     clearInterval(tI);$('#rt').style.display='none';
     const dur=Math.round((Date.now()-t0)/1000);
-    const mime=rec.mimeType||'video/webm';blob=new Blob(chunks,{type:mime});rec=null;
+    const mime=rec.mimeType||'video/webm';blob=new Blob(chunks,{type:mime});rec=null;lastName='';
     cancelAnimationFrame(recordFrame);recordStream.getTracks().forEach(t=>t.stop());recordCanvas=null;
     const mp=blob.type.includes('mp4');
     $('#rec').innerHTML=ic('rec');setPlay(false);
